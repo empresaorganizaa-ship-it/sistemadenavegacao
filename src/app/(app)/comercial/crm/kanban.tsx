@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useOptimistic, useState, useTransition } from "react";
-import { MessageCircle } from "lucide-react";
+import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { ChevronLeft, ChevronRight, MessageCircle } from "lucide-react";
 import { alterarCampo } from "@/app/(app)/acoes-entidades";
 import { data as fData, reais } from "@/lib/formatos";
 import { linkWhatsapp } from "@/lib/whatsapp";
@@ -93,6 +93,35 @@ export function Kanban({ colunas, leads, podeEditar, hoje }: { colunas: Coluna[]
   const [aba, setAba] = useState(colunas[0]?.id ?? "");
   const [erro, setErro] = useState("");
 
+  // rolagem lateral do quadro (setas que acompanham a tela + rolagem ao arrastar perto da borda)
+  const quadro = useRef<HTMLDivElement>(null);
+  const [podeEsq, setPodeEsq] = useState(false);
+  const [podeDir, setPodeDir] = useState(false);
+  const atualizarSetas = useCallback(() => {
+    const el = quadro.current;
+    if (!el) return;
+    setPodeEsq(el.scrollLeft > 4);
+    setPodeDir(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+  useEffect(() => {
+    atualizarSetas();
+    const el = quadro.current;
+    el?.addEventListener("scroll", atualizarSetas, { passive: true });
+    window.addEventListener("resize", atualizarSetas);
+    return () => {
+      el?.removeEventListener("scroll", atualizarSetas);
+      window.removeEventListener("resize", atualizarSetas);
+    };
+  }, [atualizarSetas, colunas.length]);
+  const rolar = (direcao: 1 | -1) => quadro.current?.scrollBy({ left: direcao * 450, behavior: "smooth" });
+  const rolarAoArrastar = (e: React.DragEvent) => {
+    const el = quadro.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (e.clientX > r.right - 90) el.scrollLeft += 18;
+    else if (e.clientX < r.left + 90) el.scrollLeft -= 18;
+  };
+
   function mover(id: string, col: string) {
     iniciar(async () => {
       moverOtimista({ id, col });
@@ -127,7 +156,30 @@ export function Kanban({ colunas, leads, podeEditar, hoje }: { colunas: Coluna[]
       </div>
 
       {/* Computador: quadro com todas as colunas */}
-      <div className="hidden gap-3 overflow-x-auto pb-4 lg:flex">
+      <div className="relative hidden lg:block" onDragOver={rolarAoArrastar}>
+      {[
+        { lado: "esq" as const, visivel: podeEsq, classe: "left-0 -ml-3", Icone: ChevronLeft, rotulo: "Ver colunas à esquerda", dir: -1 as const },
+        { lado: "dir" as const, visivel: podeDir, classe: "right-0 -mr-3", Icone: ChevronRight, rotulo: "Ver colunas à direita", dir: 1 as const },
+      ].map((s) =>
+        s.visivel ? (
+          <div key={s.lado} className={`pointer-events-none absolute inset-y-0 z-20 w-12 ${s.classe}`}>
+            <button
+              type="button"
+              onClick={() => rolar(s.dir)}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (quadro.current) quadro.current.scrollLeft += s.dir * 24;
+              }}
+              aria-label={s.rotulo}
+              title={s.rotulo}
+              className="pointer-events-auto sticky top-[45vh] grid size-11 place-items-center rounded-full border border-borda bg-superficie text-texto shadow-lg transition hover:border-destaque hover:bg-destaque hover:text-sobre-destaque"
+            >
+              <s.Icone className="size-5" />
+            </button>
+          </div>
+        ) : null,
+      )}
+      <div ref={quadro} className="flex gap-3 overflow-x-auto scroll-smooth pb-4">
         {colunas.map((c) => (
           <section
             key={c.id}
@@ -155,6 +207,7 @@ export function Kanban({ colunas, leads, podeEditar, hoje }: { colunas: Coluna[]
             </div>
           </section>
         ))}
+      </div>
       </div>
       {semColuna.length > 0 && (
         <p className="mt-2 text-xs text-suave">{semColuna.length} paciente(s) sem etapa definida: abra e escolha uma etapa.</p>
