@@ -15,6 +15,14 @@ async function podeEditar(ent: Entidade) {
   return { ctx, pode: ent.permissao === "administrar" ? ctx.podeAdministrar : ctx.podeEditarOperacional };
 }
 
+/** Em registros "próprios", quem não administra só mexe no que criou. */
+async function podeMexerNoRegistro(ent: Entidade, id: string, ctx: Awaited<ReturnType<typeof carregarContexto>>) {
+  if (!ent.proprias || ctx.podeAdministrar) return true;
+  const supabase = await criarClienteServidor();
+  const { data } = await supabase.from(ent.tabela).select("created_by").eq("id", id).eq("workspace_id", ctx.workspace.id).maybeSingle();
+  return data?.created_by === ctx.usuario.id;
+}
+
 function atualizar() {
   revalidatePath("/", "layout");
 }
@@ -103,8 +111,10 @@ export async function salvarEntidade(
 
   const supabase = await criarClienteServidor();
   if (id) {
-    const { error } = await supabase.from(ent.tabela).update(linha).eq("id", id).eq("workspace_id", ctx.workspace.id);
+    if (!(await podeMexerNoRegistro(ent, id, ctx))) return { erro: "Você só pode editar o que você mesma criou." };
+    const { data: alterados, error } = await supabase.from(ent.tabela).update(linha).eq("id", id).eq("workspace_id", ctx.workspace.id).select("id");
     if (error) return { erro: traduzir(error.message) };
+    if (!alterados?.length) return SEM_PERMISSAO;
     atualizar();
     return { ok: "Salvo.", id };
   }
@@ -131,6 +141,7 @@ export async function excluirEntidade(chave: string, id: string): Promise<Result
   if (!ent) return { erro: "Tipo de registro desconhecido." };
   const { ctx, pode } = await podeEditar(ent);
   if (!pode) return SEM_PERMISSAO;
+  if (!(await podeMexerNoRegistro(ent, id, ctx))) return { erro: "Você só pode excluir o que você mesma criou." };
   const supabase = await criarClienteServidor();
 
   // apaga anexos do armazenamento e comentários ligados ao item
@@ -144,8 +155,9 @@ export async function excluirEntidade(chave: string, id: string): Promise<Result
   await supabase.from("anexos").delete().eq("workspace_id", ctx.workspace.id).eq("entidade", chave).eq("registro_id", id);
   await supabase.from("comentarios").delete().eq("workspace_id", ctx.workspace.id).eq("entidade", chave).eq("registro_id", id);
 
-  const { error } = await supabase.from(ent.tabela).delete().eq("id", id).eq("workspace_id", ctx.workspace.id);
+  const { data: excluidos, error } = await supabase.from(ent.tabela).delete().eq("id", id).eq("workspace_id", ctx.workspace.id).select("id");
   if (error) return { erro: "Não foi possível excluir." };
+  if (!excluidos?.length) return SEM_PERMISSAO;
   atualizar();
   return { ok: "Excluído." };
 }

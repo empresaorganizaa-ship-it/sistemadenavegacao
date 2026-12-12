@@ -190,6 +190,28 @@ end $$;
 select pg_temp.entrar('00000000-0000-0000-0000-00000000000b');
 select pg_temp.esperar((select count(*) from public.lead_followups) = 1, 'ninguém de fora marca follow-up da paciente');
 
+-- ---------- Cliente cria ações no cronograma ----------
+select pg_temp.entrar('00000000-0000-0000-0000-00000000000b');
+insert into public.etapas_acompanhamento (workspace_id, titulo) values (:'ws_a', 'Ação criada pela cliente');
+select pg_temp.esperar((select count(*) from public.etapas_acompanhamento where titulo = 'Ação criada pela cliente') = 1, 'cliente cria ação no cronograma');
+update public.etapas_acompanhamento set descricao = 'detalhe da cliente' where titulo = 'Ação criada pela cliente';
+select pg_temp.esperar((select descricao from public.etapas_acompanhamento where titulo = 'Ação criada pela cliente') = 'detalhe da cliente', 'cliente edita a ação que criou');
+update public.etapas_acompanhamento set titulo = 'mexi na da consultora' where workspace_id = :'ws_a' and titulo <> 'Ação criada pela cliente';
+select pg_temp.esperar((select count(*) from public.etapas_acompanhamento where titulo = 'mexi na da consultora') = 0, 'cliente não edita ação da consultora');
+delete from public.etapas_acompanhamento where workspace_id = :'ws_a' and titulo <> 'Ação criada pela cliente';
+select pg_temp.esperar((select count(*) from public.etapas_acompanhamento where workspace_id = :'ws_a' and titulo <> 'Ação criada pela cliente') > 0, 'cliente não exclui ação da consultora');
+do $$ begin
+  insert into public.etapas_acompanhamento (workspace_id, titulo) values (current_setting('x.ws_c')::uuid, 'invasão');
+  raise exception 'FALHOU: cliente criou ação em outro espaço';
+exception when insufficient_privilege then raise notice 'ok - cliente não cria ação em outro espaço';
+end $$;
+select pg_temp.entrar('00000000-0000-0000-0000-00000000000a');
+update public.etapas_acompanhamento set descricao = 'revisado pela consultora' where titulo = 'Ação criada pela cliente';
+select pg_temp.esperar((select descricao from public.etapas_acompanhamento where titulo = 'Ação criada pela cliente') = 'revisado pela consultora', 'consultora edita ação criada pela cliente');
+select pg_temp.entrar('00000000-0000-0000-0000-00000000000b');
+delete from public.etapas_acompanhamento where titulo = 'Ação criada pela cliente';
+select pg_temp.esperar((select count(*) from public.etapas_acompanhamento where titulo = 'Ação criada pela cliente') = 0, 'cliente exclui a ação que criou');
+
 -- ---------- Encerramento ----------
 select pg_temp.entrar('00000000-0000-0000-0000-00000000000a');
 update public.workspaces set status = 'acompanhamento_encerrado' where id = :'ws_a';

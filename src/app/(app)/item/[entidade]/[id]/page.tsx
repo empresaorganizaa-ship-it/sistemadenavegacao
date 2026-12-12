@@ -32,7 +32,9 @@ export default async function Detalhe({ params }: { params: Promise<{ entidade: 
   if (!registro) notFound();
 
   const opcoes = await carregarOpcoes(supabase, ctx.workspace.id, relacoesDe(ent.campos));
-  const pode = ent.permissao === "administrar" ? ctx.podeAdministrar : ctx.podeEditarOperacional;
+  const pode =
+    (ent.permissao === "administrar" ? ctx.podeAdministrar : ctx.podeEditarOperacional) &&
+    (!ent.proprias || ctx.podeAdministrar || registro.created_by === ctx.usuario.id);
 
   // entregável aberto por quem não criou: marca como lido
   if (ent.entregavel && registro.created_by !== ctx.usuario.id) {

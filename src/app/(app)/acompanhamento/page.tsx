@@ -25,7 +25,7 @@ export default async function Acompanhamento() {
       <TituloPagina
         titulo="Cronograma do acompanhamento"
         subtitulo={`As ações do ${MARCA.nome} para ${ctx.workspace.nome}. ${ctx.podeEditarOperacional ? "Arraste os cartões ou use os botões para mudar de coluna." : ""}`}
-        acoes={ctx.podeAdministrar && (
+        acoes={ctx.podeEditarOperacional && (
           <BotaoFormulario entidade="etapas_acompanhamento" rotulo="Nova ação" padroes={{ status: "proxima", ordem: String(acoes.length + 1) }} />
         )}
       />
@@ -42,11 +42,14 @@ export default async function Acompanhamento() {
         <QuadroCronograma acoes={acoes} hoje={hojeBrasil().iso} podeMover={ctx.podeEditarOperacional} />
       ) : (
         <p className="cartao text-sm text-suave">
-          {ctx.podeAdministrar ? "Cadastre as ações que a cliente precisa fazer. Elas começam em \"A fazer\"." : "A consultora ainda vai montar o cronograma."}
+          {ctx.podeEditarOperacional ? "Cadastre as ações do acompanhamento. Elas começam em \"A fazer\"." : "Ainda não há ações no cronograma."}
         </p>
       )}
-      {ctx.podeAdministrar && acoes.length > 0 && (
-        <p className="mt-4 text-xs text-suave">Para editar o texto, o prazo ou excluir, clique no nome da ação.</p>
+      {ctx.podeEditarOperacional && acoes.length > 0 && (
+        <p className="mt-4 text-xs text-suave">
+          Para editar o texto, o prazo ou excluir, clique no nome da ação.
+          {!ctx.podeAdministrar && " Você pode editar e excluir as ações que você criou."}
+        </p>
       )}
     </div>
   );

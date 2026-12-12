@@ -145,12 +145,12 @@ export default async function Inicio() {
         subtitulo={`Resumo de ${MESES[mesRef - 1].toLowerCase()} de ${ano}`}
       />
 
-      {(etapas.length > 0 || ctx.podeAdministrar) && (
+      {(etapas.length > 0 || ctx.podeEditarOperacional) && (
         <section className="cartao mb-6">
           <div className="mb-4 flex items-baseline justify-between gap-2">
             <h2 className="text-xl">Cronograma do acompanhamento</h2>
             <Link href="/acompanhamento" className="text-xs text-destaque-escuro underline underline-offset-4">
-              {ctx.podeAdministrar ? "Abrir e adicionar ações" : "Ver tudo"}
+              {ctx.podeEditarOperacional ? "Abrir e adicionar ações" : "Ver tudo"}
             </Link>
           </div>
           {etapas.length ? (

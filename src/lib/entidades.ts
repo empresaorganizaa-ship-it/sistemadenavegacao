@@ -47,6 +47,8 @@ export type Entidade = {
   artigo: "o" | "a";
   /** "operacional": cliente sempre edita; "administrar": consultora durante o acompanhamento */
   permissao: "operacional" | "administrar";
+  /** quem não administra só edita/exclui o que ela mesma criou (ex.: ações do cronograma) */
+  proprias?: boolean;
   entregavel?: boolean;
   comentarios?: boolean;
   anexos?: boolean;
@@ -409,7 +411,8 @@ const E: Entidade[] = [
     tabela: "etapas_acompanhamento",
     nome: "ação do cronograma",
     artigo: "a",
-    permissao: "administrar",
+    permissao: "operacional",
+    proprias: true,
     comentarios: true,
     campos: [
       { chave: "titulo", rotulo: "Ação", tipo: "texto", obrigatorio: true, placeholder: "Ex.: Revisar os scripts de WhatsApp" },
