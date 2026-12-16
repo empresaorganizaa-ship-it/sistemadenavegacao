@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { carregarContexto, COOKIE_ANO, COOKIE_WORKSPACE } from "@/lib/contexto";
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { createClient } from "@supabase/supabase-js";
 
 export type Resultado = { erro?: string; ok?: string } | undefined;
 const SEM_PERMISSAO = { erro: "Você não tem permissão para alterar isso." };
@@ -175,4 +176,45 @@ export async function excluirEspaco(confirmacao: string): Promise<Resultado> {
   if (error) return { erro: "Não foi possível excluir." };
   (await cookies()).delete(COOKIE_WORKSPACE);
   redirect("/inicio");
+}
+
+/**
+ * Reenvia o e-mail com o link de acesso para uma pessoa do espaço (ou com
+ * convite pendente). É o mesmo e-mail da tela de login.
+ */
+export async function reenviarAcesso(email: string, site: string): Promise<Resultado> {
+  const ctx = await carregarContexto();
+  if (!ctx.podeAdministrar) return SEM_PERMISSAO;
+  const alvo = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(alvo)) return { erro: "E-mail inválido." };
+
+  // só para quem é deste espaço (membro ou convidada)
+  const supabase = await criarClienteServidor();
+  const [{ data: membros }, { data: convite }] = await Promise.all([
+    supabase.from("workspace_membros").select("user_id").eq("workspace_id", ctx.workspace.id),
+    supabase.from("convites").select("id").eq("workspace_id", ctx.workspace.id).eq("email", alvo).maybeSingle(),
+  ]);
+  let pertence = Boolean(convite);
+  if (!pertence && membros?.length) {
+    const { data: perfil } = await supabase.from("profiles").select("id").eq("email", alvo).in("id", membros.map((m) => m.user_id)).maybeSingle();
+    pertence = Boolean(perfil);
+  }
+  if (!pertence) return { erro: "Este e-mail não faz parte deste espaço." };
+
+  // cliente "limpo", sem a sessão de quem está logada: só dispara o e-mail
+  const anonimo = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false, flowType: "implicit" },
+  });
+  const base = /^https?:\/\/[^/\s]+$/.test(site) ? site : "";
+  const { error } = await anonimo.auth.signInWithOtp({
+    email: alvo,
+    options: { shouldCreateUser: true, emailRedirectTo: base ? `${base}/auth/confirmar` : undefined },
+  });
+  if (error) {
+    const m = error.message.toLowerCase();
+    if (m.includes("security purposes") || m.includes("rate limit") || error.status === 429)
+      return { erro: "Um link acabou de ser enviado para este e-mail. Aguarde 1 minuto para enviar de novo." };
+    return { erro: "Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos." };
+  }
+  return { ok: `Link de acesso enviado para ${alvo}. Ele vale por 1 hora; peça para olhar também no spam.` };
 }

@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useRef, useState, useTransition } from "react";
-import { Check, Copy, Trash2, Upload } from "lucide-react";
+import { Check, Copy, Send, Trash2, Upload } from "lucide-react";
 import {
-  alternarOrigem, cancelarConvite, convidar, definirLogo, definirSenha, excluirEspaco, mudarStatus,
+  alternarOrigem, cancelarConvite, convidar, reenviarAcesso, definirLogo, definirSenha, excluirEspaco, mudarStatus,
   removerMembro, salvarEspaco, salvarOrigem, salvarPerfil, type Resultado,
 } from "./acoes";
 import { Aviso } from "@/components/ui";
@@ -176,6 +176,28 @@ export function Pessoas({
   const [r, acao, enviando] = useActionState<Resultado, FormData>(convidar, undefined);
   const [pendente, iniciar] = useTransition();
   const [copiado, setCopiado] = useState(false);
+  const [reenvio, setReenvio] = useState<Resultado>();
+  const [enviandoPara, setEnviandoPara] = useState<string | null>(null);
+
+  const botaoReenviar = (email: string) =>
+    podeAdministrar && email ? (
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 rounded-md border border-borda px-2 py-1 text-xs text-suave transition hover:border-destaque hover:text-destaque-escuro disabled:opacity-50"
+        title="Envia de novo o e-mail com o link de acesso"
+        disabled={enviandoPara !== null}
+        onClick={() => {
+          setReenvio(undefined);
+          setEnviandoPara(email);
+          iniciar(async () => {
+            setReenvio(await reenviarAcesso(email, window.location.origin));
+            setEnviandoPara(null);
+          });
+        }}
+      >
+        <Send className="size-3.5" /> {enviandoPara === email ? "Enviando…" : "Reenviar acesso"}
+      </button>
+    ) : null;
 
   const textoConvite = (email: string) =>
     `Olá! Criei o seu acesso ao sistema do Programa Comercial VIVO. Entre em ${site} com o e-mail ${email} e toque em "Receber link de acesso". O link chega no seu e-mail.`;
@@ -191,7 +213,8 @@ export function Pessoas({
               </p>
               <p className="truncate text-xs text-suave">{p.email}</p>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              {p.id !== euId && botaoReenviar(p.email)}
               <span className="etiqueta">{p.papel}</span>
               {(podeAdministrar || p.id === euId) && pessoas.length > 1 && (
                 <button
@@ -216,7 +239,8 @@ export function Pessoas({
               <p className="truncate">{c.email}</p>
               <p className="text-xs text-suave">Convite pendente: ainda não entrou</p>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              {botaoReenviar(c.email)}
               <span className="etiqueta opacity-70">{c.papel}</span>
               {podeAdministrar && (
                 <button
@@ -232,6 +256,8 @@ export function Pessoas({
           </li>
         ))}
       </ul>
+      {reenvio?.erro && <Aviso tipo="erro">{reenvio.erro}</Aviso>}
+      {reenvio?.ok && <Aviso tipo="sucesso">{reenvio.ok}</Aviso>}
 
       {podeAdministrar && (
         <form action={acao} className="flex flex-col gap-3 rounded-xl bg-superficie-2 p-4">

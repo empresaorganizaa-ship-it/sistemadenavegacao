@@ -252,6 +252,15 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# Mesmo modelo de e-mail usado em produção (link com token_hash)
+[auth.email.template.magic_link]
+subject = "Seu link de acesso"
+content_path = "./docs/modelo-email-acesso.html"
+
+[auth.email.template.confirmation]
+subject = "Seu link de acesso"
+content_path = "./docs/modelo-email-acesso.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
